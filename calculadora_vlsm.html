@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora VLSM</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f4; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #4a90e2; margin-bottom: 20px; }
+        form { display: flex; flex-direction: column; gap: 15px; }
+        label { font-weight: bold; color: #555; }
+        input, select { padding: 10px; border: 1px solid #ddd; border-radius: 5px; font-size: 16px; }
+        button { padding: 12px; background-color: #4a90e2; color: white; border: none; border-radius: 5px; font-size: 16px; cursor: pointer; transition: background-color 0.3s; }
+        button:hover { background-color: #357abd; }
+        #results { margin-top: 30px; }
+        table { border-collapse: collapse; width: 100%; margin-top: 20px; background: #fff; border-radius: 5px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #4a90e2; color: white; font-weight: bold; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        tr:hover { background-color: #e8f4fd; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧮 Calculadora VLSM</h1>
+        <form id="vlsmForm">
+            <label>IP Base: <input type="text" id="ipBase" placeholder="ej. 192.168.1.0"></label>
+            <label>Máscara Inicial: <input type="number" id="mask" placeholder="ej. 24" min="1" max="32"></label>
+            <label>Hosts por Subred (separados por coma): <input type="text" id="hosts" placeholder="ej. 50,20,10,5"></label>
+            <label>Orden de los resultados:
+                <select id="orden">
+                    <option value="desc">Descendente (por tamaño de subred)</option>
+                    <option value="asc">Ascendente (por tamaño de subred)</option>
+                    <option value="original">Original (como se ingresó)</option>
+                </select>
+            </label>
+            <button type="button" onclick="calculateVLSM()">Calcular Subredes</button>
+        </form>
+        <div id="results"></div>
+    </div>
+
+    <script>
+        function calculateVLSM() {
+            const ipBase = document.getElementById('ipBase').value;
+            const mask = parseInt(document.getElementById('mask').value);
+            const hostsStr = document.getElementById('hosts').value;
+            const orden = document.getElementById('orden').value;
+
+            if (!ipBase || !mask || !hostsStr) {
+                alert('Completa todos los campos.');
+                return;
+            }
+
+            let hostsOriginal = hostsStr.split(',').map(h => parseInt(h.trim())).filter(h => h > 0);
+            let hosts = [...hostsOriginal];
+
+            // Ordenar según selección
+            if (orden === 'desc') {
+                hosts.sort((a,b) => b - a);
+            } else if (orden === 'asc') {
+                hosts.sort((a,b) => a - b);
+            }
+            // Si es "original", no se toca el orden
+
+            let currentIP = ipToNum(ipBase);
+            const results = [];
+            hosts.forEach((hostCount, index) => {
+                const bitsForHosts = Math.ceil(Math.log2(hostCount + 2));
+                const subnetMask = 32 - bitsForHosts;
+                if (subnetMask < mask) {
+                    alert(`No se puede asignar ${hostCount} hosts con la máscara inicial /${mask}.`);
+                    return;
+                }
+                const blockSize = Math.pow(2, 32 - subnetMask);
+                const subnetIP = numToIP(currentIP);
+                const firstHost = numToIP(currentIP + 1);
+                const lastHost = numToIP(currentIP + blockSize - 2);
+                const broadcastIP = numToIP(currentIP + blockSize - 1);
+
+                results.push({
+                    subred: index + 1,
+                    ip: subnetIP,
+                    mascara: `/${subnetMask}`,
+                    hosts: hostCount,
+                    primerHost: firstHost,
+                    ultimoHost: lastHost,
+                    broadcast: broadcastIP
+                });
+                currentIP += blockSize;
+            });
+
+            let html = '<h2>📊 Resultados</h2><table><tr><th>Subred</th><th>IP de Red</th><th>Máscara</th><th>Hosts Requeridos</th><th>Primer Host</th><th>Último Host</th><th>Broadcast</th></tr>';
+            results.forEach(r => {
+                html += `<tr><td>${r.subred}</td><td>${r.ip}</td><td>${r.mascara}</td><td>${r.hosts}</td><td>${r.primerHost}</td><td>${r.ultimoHost}</td><td>${r.broadcast}</td></tr>`;
+            });
+            html += '</table>';
+            document.getElementById('results').innerHTML = html;
+        }
+
+        function ipToNum(ip) {
+            return ip.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet), 0) >>> 0;
+        }
+
+        function numToIP(num) {
+            return [(num >>> 24) & 255, (num >>> 16) & 255, (num >>> 8) & 255, num & 255].join('.');
+        }
+    </script>
+</body>
+</html>
